@@ -51,7 +51,10 @@ const CyberwallMySQL::DbConfig MYSQL_DB_CONFIG{
 	"id",																// COL_ID;
 	"money",															// COL_MONEY
 	"losa",																// COL_LOSA
-	"name"																// COL_NAME
+	"name",																// COL_NAME
+	"locks",															// TABLE_LOCKS
+	"open_cmd",															// COL_OPEN_CMD
+	"lock_id"															// COL_LOCK_ID
 };
 
 // RFID ------------------------------------------------------------------------------------------------------------------------------------------------------------
