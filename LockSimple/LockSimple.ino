@@ -54,7 +54,7 @@ void setup() {
 	Serial.begin(115200);
 
 	// Светодиоды ---------------------------------------------------------------------------------------------------------------------------------------------------
-	pinMode(LED_PIN_BLUE, OUTPUT);								// Режим выхода
+	pinMode(LED_PIN_ERROR, OUTPUT);								// Режим выхода
 	pinMode(LED_PIN_GREEN, OUTPUT);
 	pinMode(LED_PIN_RED, OUTPUT);
 	gpio_set_drive_capability(									// Максимальный drive strength для максимального тока без просадки напряжения на зеленом и красном
@@ -65,7 +65,7 @@ void setup() {
 		static_cast<gpio_num_t>(LED_PIN_RED),
 		GPIO_DRIVE_CAP_3
 	);
-	digitalWrite(LED_PIN_BLUE, false);							// Вкл зеленый и красный - инициализация началась
+	digitalWrite(LED_PIN_ERROR, false);							// Вкл зеленый и красный - инициализация началась
 	digitalWrite(LED_PIN_GREEN, true);
 	digitalWrite(LED_PIN_RED, true);
 
@@ -75,7 +75,7 @@ void setup() {
 	PRINTL("//////////////////////////////////////////////////////////////////////////////");
 	PRINTL("Замок (простой) на ПРИ Cyberpunk.");
 	PRINTL("(с) МГ НОЧНАЯ СТРАЖА и ДМИТРИЙ *ЕРЕСЬ* ЕРИСОВ, 2026-2027гг.");
-	ESP32_MYSQL_DISPLAY1("\nЗапуск устройства на плате:", ARDUINO_BOARD);
+	ESP32_MYSQL_DISPLAY1("\nЗапуск устройства на плате: ", ARDUINO_BOARD);
 	PRINT("Дата компиляции: ");
 	PRINT(BUILD_YEAR);
 	PRINT(".");
@@ -106,6 +106,7 @@ void setup() {
 	preferences.begin("lockPref", false);						// Открыть область памяти lockPref на чтение и запись
 	lockId = preferences.getUInt("lockId");						// Прочитать ID замка, если его там нет вернет 0
 	if (lockId < LOCK_ID_MIN || lockId > LOCK_ID_MAX) {
+		log_e("Некорректный ID замка при чтении из памяти: %u. Сброшен на 0.", lockId);
 		PRINT("Некорректный ID замка сброшен. ID должен быть от ");
 		PRINT(LOCK_ID_MIN);
 		PRINT(" до ");
@@ -116,7 +117,7 @@ void setup() {
 	}
 	if (!lockId) {
 		// Нулевое значение
-		PRINT("======= ID ЗАМКА НЕ ЗАДАН! Отправьте число от ");
+		PRINT("======= ID ЗАМКА НЕ ЗАДАН! Отправь число от ");
 		PRINT(LOCK_ID_MIN);
 		PRINT(" до ");
 		PRINT(LOCK_ID_MAX);
@@ -124,12 +125,20 @@ void setup() {
 	}
 	else {
 		// Корректное значение
+		log_i("ID замка: %u", lockId);
 		PRINTL2("ID замка: ", lockId);
 	}
 	preferences.end();											// Энергонезависимая память - завершение работы
 
 	// SPI для RFID -------------------------------------------------------------------------------------------------------------------------------------------------
-	SPI.begin(4,5,6,7);	// Распиновка SPI стандартная для ESP32C3 Dev Module но нестандартная для AirM2M_CORE_ESP32C3!
+	// Распиновка SPI стандартная для ESP32C3 Dev Module но нестандартная для AirM2M_CORE_ESP32C3!
+	if (SPI.begin(4,5,6,7)) {
+		log_d("Инициализация SPI для RC522 завершена.")
+	}
+	else {
+		log_e("Ошибка инициализации SPI для RC522. Запуск остановлен, ожидание перезагрузки по watchdog.")
+		while (true) delay(1000);
+	}
 
 	// RFID ---------------------------------------------------------------------------------------------------------------------------------------------------------
 	rfid.init();
@@ -141,14 +150,16 @@ void setup() {
 	String _hostmane = String(WIFI_HOSTNAME)+"-"+String(lockId);// Имя устройства в сети, например LockSimple-12987
 	WiFi.setHostname(_hostmane.c_str());						// Задать имя устройства в сети
 	WiFi.onEvent(wifiEvent);									// Назначение обработчика для событий WiFi
-	ESP32_MYSQL_DISPLAY1("Подключение WiFi к", WIFI_SSID);
+	PRINT("Подключение WiFi к ");
+	PRINT(WIFI_SSID);
 	WiFi.begin(WIFI_SSID, WIFI_PASSW);
 	while (WiFi.status() != WL_CONNECTED) {
 		delay(500);
-		ESP32_MYSQL_DISPLAY0(".");
+		PRINT(".");
 	}
 	ESP32_MYSQL_DISPLAY1(" Подключено к WiFi. IP:", WiFi.localIP());
 	buzzer.play(BUZZER_SUCCESS_MAJOR);
+	log_i("======= Запуск завершен =======");
 	PRINTL("======= Запуск завершен =======");
 }
 
@@ -165,7 +176,7 @@ void loop() {
 
 	// Светодиод связи - не горит когда нет WiFi, мигает если есть WiFi но нет БД, горит когда связь есть
 	if (_linkOk) {
-		digitalWrite(LED_PIN_BLUE, true);
+		digitalWrite(LED_PIN_ERROR, true);
 	}
 	else {
 		if (WiFi.status() == WL_CONNECTED) {
@@ -177,11 +188,11 @@ void loop() {
 				blueLedOn = !blueLedOn;
 				blueLedLastSwitchTime = _now;
 			}
-			digitalWrite(LED_PIN_BLUE, blueLedOn);
+			digitalWrite(LED_PIN_ERROR, blueLedOn);
 		}
 		else {
 			// Нет WiFi
-			digitalWrite(LED_PIN_BLUE, false);
+			digitalWrite(LED_PIN_ERROR, false);
 		}
 	}
 
